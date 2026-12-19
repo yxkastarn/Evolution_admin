@@ -165,6 +165,28 @@ The token is stored in `~/.config/evolution-mcp/tokens/` (only readable by you) 
 automatically. `INBOX`, `Drafts` and `Archive` work whatever language the folders are shown in;
 other folders use their display names, with `/` for sub-folders (`Inkorg/Projekt`).
 
+## Admin window
+
+The easiest way to set everything up and run it:
+
+```sh
+evolution-mcp admin             # opens the admin window
+evolution-mcp admin --install   # adds "Mejlassistent" to the app menu
+```
+
+The window (in Swedish) has tabs for:
+
+* **Kör:** pick account, folder, AI and model, start and stop a triage, and read the result.
+* **Konton:** add accounts found in Evolution with one click, choose folders, override the IMAP
+  server and port, save a password to the keyring, sign in to Microsoft 365, and test the connection.
+* **AI:** choose the default AI. For a local LLM, list the models your Ollama or LM Studio has.
+* **Prioritering:** VIP senders and keywords.
+* **Regler:** sorting rules.
+
+It saves to the same `config.toml` and keeps a `.bak` of the previous version. It refuses to save
+settings that would not load. Under the hood it is a small web app on `127.0.0.1` with a random
+access token, shown as an app window in Chromium-based browsers or as a tab in your default browser.
+
 ## Tray icon
 
 `evolution-mcp tray` puts an icon in the system tray with a menu (in Swedish) to:
