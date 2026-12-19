@@ -25,9 +25,14 @@ def _toml_str(value: str) -> str:
 
 
 def discover(config_dir: Path | None = None) -> str:
+    from .evolution_sources import find_evolution_dirs, is_flatpak_dir
+
+    config_dir = config_dir or find_evolution_dirs().config_dir
     accounts = discover_accounts(config_dir)
+    kind_label = "Flatpak" if is_flatpak_dir(config_dir) else "native"
     lines = [
         "# evolution-mcp config, generated from Evolution's accounts.",
+        f"# Evolution install: {kind_label} ({config_dir})",
         f"# Save as {DEFAULT_CONFIG_PATH} and edit 'mailboxes' to the folders the assistant may use.",
         "",
         "[agent]",

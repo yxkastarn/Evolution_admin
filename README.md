@@ -111,6 +111,13 @@ See [`config.example.toml`](config.example.toml) for every option.
 
 Notes:
 
+* **Flatpak Evolution** (Flathub, `org.gnome.Evolution`) is detected automatically: account files
+  are read from `~/.var/app/org.gnome.Evolution/config/evolution/sources` and local mail from
+  `~/.var/app/org.gnome.Evolution/data/evolution/mail/local` when the native folders don't exist.
+  Inside Flatpak, libsecret may keep the password in the sandbox's own keyring file instead of
+  GNOME Keyring. The server first asks GNOME Keyring, then tries `secret-tool` inside the
+  Evolution sandbox (`flatpak run --command=secret-tool org.gnome.Evolution ...`). If neither
+  finds it, set `password_command` or `password_env` for the account.
 * In Evolution, the password must be saved ("Remember password") for the keyring lookup to work.
 * Accounts that sign in through OAuth2 (for example Gmail or Outlook added via GNOME Online
   Accounts) have no stored password. Create an app password at the provider and use

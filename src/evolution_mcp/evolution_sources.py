@@ -23,8 +23,42 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote
 
-DEFAULT_CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "evolution"
-DEFAULT_DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "evolution"
+NATIVE_CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "evolution"
+NATIVE_DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "evolution"
+
+# Flatpak (Flathub) install: the sandbox maps XDG dirs to ~/.var/app/<app-id>/{config,data}.
+FLATPAK_APP_ID = "org.gnome.Evolution"
+FLATPAK_BASE = Path.home() / ".var" / "app" / FLATPAK_APP_ID
+FLATPAK_CONFIG_DIR = FLATPAK_BASE / "config" / "evolution"
+FLATPAK_DATA_DIR = FLATPAK_BASE / "data" / "evolution"
+
+
+@dataclass
+class EvolutionDirs:
+    config_dir: Path
+    data_dir: Path
+    flatpak: bool
+
+
+def find_evolution_dirs() -> EvolutionDirs:
+    """Pick the Evolution install that has account files: native first, then Flatpak."""
+    if (NATIVE_CONFIG_DIR / "sources").is_dir():
+        return EvolutionDirs(NATIVE_CONFIG_DIR, NATIVE_DATA_DIR, False)
+    if (FLATPAK_CONFIG_DIR / "sources").is_dir():
+        return EvolutionDirs(FLATPAK_CONFIG_DIR, FLATPAK_DATA_DIR, True)
+    return EvolutionDirs(NATIVE_CONFIG_DIR, NATIVE_DATA_DIR, False)
+
+
+def is_flatpak_dir(config_dir: Path) -> bool:
+    try:
+        return config_dir.expanduser().resolve().is_relative_to(FLATPAK_BASE.resolve())
+    except OSError:
+        return False
+
+
+# Kept for backwards compatibility; resolved at import time.
+DEFAULT_CONFIG_DIR = find_evolution_dirs().config_dir
+DEFAULT_DATA_DIR = find_evolution_dirs().data_dir
 
 
 @dataclass
@@ -89,7 +123,7 @@ def parse_folder_uri(uri: str | None, account_uid: str) -> str | None:
 
 def discover_accounts(config_dir: Path | None = None) -> list[EvolutionAccount]:
     """Return all mail accounts defined in Evolution."""
-    sources_dir = (config_dir or DEFAULT_CONFIG_DIR) / "sources"
+    sources_dir = (config_dir or find_evolution_dirs().config_dir) / "sources"
     if not sources_dir.is_dir():
         return []
 
