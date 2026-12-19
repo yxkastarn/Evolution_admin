@@ -3,6 +3,7 @@
     evolution-mcp [serve] [--review-only]        run the MCP server on stdio (default)
     evolution-mcp discover                       print a config skeleton from Evolution's accounts
     evolution-mcp check                          test login and folders for each account
+    evolution-mcp login --account NAME           sign in to a Microsoft 365 account (device code)
     evolution-mcp setup --agent claude|codex|agy register the MCP server in that AI client
     evolution-mcp triage --agent local|claude|codex|agy --account NAME [--mailbox INBOX]
                                                  let the chosen AI triage a mailbox
@@ -54,6 +55,8 @@ def discover(config_dir: Path | None = None) -> str:
             kind = "imap"
         elif acct.backend in ("maildir", "local"):
             kind = "maildir"
+        elif acct.backend == "microsoft365":
+            kind = "graph"
         else:
             lines += [f"# Skipped '{acct.display_name}' (backend '{acct.backend}' is not supported).", ""]
             continue
@@ -65,8 +68,24 @@ def discover(config_dir: Path | None = None) -> str:
             f"evolution_uid = {_toml_str(acct.uid)}",
             'mailboxes = ["INBOX"]' if kind == "imap" else 'mailboxes = ["Inbox"]',
             "move_targets = []           # folders messages may be moved to, e.g. [\"Archive\"]",
+        ] if kind != "graph" else [
+            "[[accounts]]",
+            f"name = {_toml_str(name)}",
+            f"# {acct.display_name} (Microsoft 365)",
+            f"evolution_uid = {_toml_str(acct.uid)}",
+            'mailboxes = ["INBOX"]',
+            'move_targets = ["Archive"]',
         ]
-        if acct.auth_method and "oauth" in acct.auth_method.lower():
+        if kind == "graph":
+            m365 = acct.extra or {}
+            client = m365.get("Oauth2ClientId", "") if m365.get("OverrideOauth2", "").lower() == "true" else ""
+            lines += [
+                "# Microsoft 365 via Microsoft Graph. Needs your own app registration (see README),",
+                "# then sign in once with: evolution-mcp login --account " + name,
+                f"client_id = {_toml_str(client)}",
+                '# tenant = "organizations"   # or your tenant id / domain',
+            ]
+        elif acct.auth_method and "oauth" in acct.auth_method.lower():
             lines.append("# This account signs in with OAuth2; set password_command with an app password.")
             lines.append('# password_command = "secret-tool lookup service evolution-mcp account work"')
         lines.append("")
@@ -158,13 +177,31 @@ def setup(args) -> int:
     return 0
 
 
+def login(args) -> int:
+    from .config import load_config
+    from .msauth import AuthError, MicrosoftAuth
+
+    cfg = load_config(args.config)
+    acct = cfg.account(args.account)
+    if acct.type != "graph":
+        print(f"Account '{acct.name}' is {acct.type}; only Microsoft 365 (graph) accounts need login.")
+        return 1
+    try:
+        MicrosoftAuth(acct.name, acct.client_id or "", acct.tenant).device_login()
+    except AuthError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Signed in. Token saved for '{acct.name}'.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     from .agents import AGENTS
 
     parser = argparse.ArgumentParser(prog="evolution-mcp", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", nargs="?", default="serve",
-                        choices=["serve", "discover", "check", "setup", "triage"])
+                        choices=["serve", "discover", "check", "setup", "triage", "login"])
     parser.add_argument("--config", help=f"config file (default {DEFAULT_CONFIG_PATH})")
     parser.add_argument("--evolution-config-dir", help="discover: Evolution config dir (default ~/.config/evolution)")
     parser.add_argument("--review-only", action="store_true",
@@ -196,6 +233,10 @@ def _dispatch(args) -> None:
         sys.exit(check(args.config))
     if args.command == "setup":
         sys.exit(setup(args))
+    if args.command == "login":
+        if not args.account:
+            sys.exit("login needs --account")
+        sys.exit(login(args))
     if args.command == "triage":
         if not args.account:
             sys.exit("triage needs --account")

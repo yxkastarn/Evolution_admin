@@ -154,6 +154,8 @@ def discover_accounts(config_dir: Path | None = None) -> list[EvolutionAccount]:
             security=_get(kf, "Security", "Method"),
             identity_uid=_get(kf, "Mail Account", "IdentityUid"),
         )
+        if kf.has_section("Microsoft365 Backend"):
+            acct.extra = {k: v for k, v in kf.items("Microsoft365 Backend")}
         ident = parsed.get(acct.identity_uid or "")
         if ident is not None:
             acct.address = _get(ident, "Mail Identity", "Address")
