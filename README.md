@@ -77,8 +77,26 @@ Requires Python 3.11+ and, for keyring passwords, `secret-tool`
 ```sh
 git clone https://github.com/yxkastarn/Evolution_admin.git
 cd Evolution_admin
-pipx install .          # or: uv tool install .   or: pip install --user .
 ```
+
+Then install with **one** of these. Note the `.` at the end: it means "this folder".
+
+With [uv](https://docs.astral.sh/uv/):
+
+```sh
+uv tool install .
+```
+
+With pipx (`sudo apt install pipx` on Debian/Ubuntu):
+
+```sh
+pipx install .
+```
+
+If the shell then says `evolution-mcp: command not found`, the tool folder is not on your PATH
+yet: run `uv tool update-shell` (uv) or `pipx ensurepath` (pipx) and open a new terminal.
+
+To update later: `git pull`, then `uv tool install --reinstall .` or `pipx install --force .`.
 
 ## Configure
 
