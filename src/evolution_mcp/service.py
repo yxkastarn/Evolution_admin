@@ -36,6 +36,7 @@ def open_backend(acct: AccountConfig) -> MailBackend:
         password_command=acct.password_command,
         password_env=acct.password_env,
         evolution_uid=acct.evolution_uid,
+        evolution_flatpak=acct.evolution_flatpak,
     )
     return ImapBackend(acct.host, acct.port, acct.user, password, acct.security)  # type: ignore[arg-type]
 

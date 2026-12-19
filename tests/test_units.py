@@ -220,3 +220,46 @@ def test_invalid_toml_is_config_error(tmp_path):
     cfg.write_text("[[accounts]\nname=")
     with pytest.raises(ConfigError, match="not valid TOML"):
         load_config(cfg)
+
+
+def test_flatpak_install_is_found(tmp_path, monkeypatch):
+    from evolution_mcp import evolution_sources as es
+
+    base = tmp_path / ".var" / "app" / "org.gnome.Evolution"
+    src = base / "config" / "evolution" / "sources"
+    src.mkdir(parents=True)
+    (src / "f1.source").write_text("[Data Source]\nDisplayName=pocdev\n[Mail Account]\nBackendName=imapx\n"
+                                   "[Authentication]\nHost=imap.example.se\nUser=p\n")
+    monkeypatch.setattr(es, "NATIVE_CONFIG_DIR", tmp_path / "nope" / "evolution")
+    monkeypatch.setattr(es, "FLATPAK_BASE", base)
+    monkeypatch.setattr(es, "FLATPAK_CONFIG_DIR", base / "config" / "evolution")
+    monkeypatch.setattr(es, "FLATPAK_DATA_DIR", base / "data" / "evolution")
+    dirs = es.find_evolution_dirs()
+    assert dirs.flatpak and dirs.config_dir == base / "config" / "evolution"
+    assert dirs.data_dir == base / "data" / "evolution"
+    assert [a.uid for a in es.discover_accounts()] == ["f1"]
+
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[[accounts]]\nname = "pocdev"\nevolution_uid = "f1"\nmailboxes = ["INBOX"]\n'
+                   '[[accounts]]\nname = "local"\nevolution_uid = "local"\nmailboxes = ["Inbox"]\n')
+    c = load_config(cfg)
+    assert c.account("pocdev").evolution_flatpak is True
+    assert c.account("local").path == base / "data" / "evolution" / "mail" / "local"
+
+
+def test_flatpak_password_fallback(monkeypatch):
+    from evolution_mcp import credentials
+
+    calls = []
+
+    def fake_lookup(cmd, uid):
+        calls.append(cmd)
+        return "pw" if cmd[0] == "flatpak" else None
+
+    monkeypatch.setattr(credentials, "_secret_tool_lookup", fake_lookup)
+    monkeypatch.setattr(credentials.shutil, "which", lambda name: f"/usr/bin/{name}")
+    assert credentials.lookup_evolution_password("u1", flatpak=True) == "pw"
+    assert calls[1] == ["flatpak", "run", "--command=secret-tool", "org.gnome.Evolution"]
+    calls.clear()
+    assert credentials.lookup_evolution_password("u1", flatpak=False) is None
+    assert len(calls) == 1

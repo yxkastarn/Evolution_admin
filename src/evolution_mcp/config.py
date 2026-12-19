@@ -9,7 +9,7 @@ from pathlib import Path
 
 from typing import TYPE_CHECKING
 
-from .evolution_sources import DEFAULT_CONFIG_DIR, DEFAULT_DATA_DIR, find_account
+from .evolution_sources import find_account, find_evolution_dirs, is_flatpak_dir
 
 if TYPE_CHECKING:
     from .agents import AgentSettings
@@ -51,6 +51,7 @@ class AccountConfig:
     password_command: str | None = None
     password_env: str | None = None
     evolution_uid: str | None = None
+    evolution_flatpak: bool = False  # Evolution runs as a Flatpak (affects password lookup)
     # Maildir
     path: Path | None = None
 
@@ -196,6 +197,7 @@ def _account_from_dict(raw: dict, evolution_config_dir: Path, evolution_data_dir
         password_command=raw.get("password_command"),
         password_env=raw.get("password_env"),
         evolution_uid=evo_uid,
+        evolution_flatpak=is_flatpak_dir(evolution_config_dir),
         path=Path(path).expanduser() if path else None,
     )
     if acct.type == "imap" and (not acct.host or not acct.user):
@@ -244,8 +246,9 @@ def load_config(path: Path | str | None = None) -> Config:
         raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
 
     general = data.get("general", {})
-    evo_cfg = Path(general.get("evolution_config_dir", DEFAULT_CONFIG_DIR)).expanduser()
-    evo_data = Path(general.get("evolution_data_dir", DEFAULT_DATA_DIR)).expanduser()
+    dirs = find_evolution_dirs()
+    evo_cfg = Path(general.get("evolution_config_dir", dirs.config_dir)).expanduser()
+    evo_data = Path(general.get("evolution_data_dir", dirs.data_dir)).expanduser()
 
     accounts: dict[str, AccountConfig] = {}
     for raw in data.get("accounts", []):
