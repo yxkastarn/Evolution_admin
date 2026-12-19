@@ -1,6 +1,7 @@
 # evolution-mcp
 
-An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant **prioritize, sort and
+An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant (a local LLM, Claude,
+Codex or Antigravity) **prioritize, sort and
 write drafts** for mail in the GNOME **Evolution** mail client on Linux, limited to the mailboxes
 you select.
 
@@ -101,22 +102,59 @@ Notes:
 * Custom labels must also exist in Evolution (Preferences → Mail Preferences → Labels) to be shown
   with a name and colour. The tag is derived from the label name the same way Evolution does it.
 
-## Connect to an MCP client
+## Choose the AI: local LLM, Claude, Codex or agy
 
-Claude Code:
+You pick which AI does the work. Set a default under `[agent]` in the config, or pass `--agent`.
+
+| `--agent` | What runs | Needs |
+| --- | --- | --- |
+| `local` | Built-in agent loop that calls the tools directly. Talks to any OpenAI-compatible chat API with tool calling. Mail content stays on your machine. | Ollama (`http://localhost:11434/v1`), LM Studio (`http://localhost:1234/v1`), llama.cpp server, vLLM, ... and a model that supports tool calling. Set `[agent.local] base_url` and `model`. |
+| `claude` | Claude Code CLI | `claude` installed and signed in |
+| `codex` | OpenAI Codex CLI | `codex` installed and signed in |
+| `agy` | Google Antigravity CLI | `agy` installed and signed in |
+
+### One-shot triage
 
 ```sh
-claude mcp add evolution -- evolution-mcp
+evolution-mcp triage --account work                       # uses [agent] default
+evolution-mcp triage --account work --agent local --model <ollama-model>
+evolution-mcp triage --account work --agent claude --language svenska
+evolution-mcp triage --account work --agent codex --mailbox INBOX/Projects
+evolution-mcp triage --account work --agent agy
 ```
 
-Clients that use the `mcpServers` JSON format:
+By default triage runs in **review mode**: the AI can read, score, preview sorting and write
+drafts, but cannot move mail or change labels and flags. It reports what it recommends. Add
+`--allow-changes` to let it set priorities and run your sorting rules.
+
+How each agent is started:
+
+* `claude`: `claude -p <prompt> --mcp-config <temp file> --allowedTools mcp__evolution`
+* `codex`: `codex exec -c mcp_servers.evolution.command=... -c mcp_servers.evolution.args=[...] <prompt>`
+* `agy`: adds the server to `~/.gemini/config/mcp_config.json`, then `agy -p <prompt>`. Headless
+  `agy` may need tool approval; `--agent-arg=--dangerously-skip-permissions` approves **all** of
+  agy's tools (including shell and file writes), so prefer agy's own permission rules.
+* Extra flags for any CLI: repeat `--agent-arg=...`, or set `extra_args` under `[agent.<name>]`.
+
+### Use it interactively in your AI client
+
+Register the server once, then chat with the client as usual:
+
+```sh
+evolution-mcp setup --agent claude    # runs: claude mcp add --scope user evolution -- ...
+evolution-mcp setup --agent codex     # runs: codex mcp add evolution -- ...
+evolution-mcp setup --agent agy       # writes ~/.gemini/config/mcp_config.json (backup kept)
+```
+
+Add `--review-only` to register the read/draft-only variant, or `--dry-run` to only print what
+would be done. Other MCP clients can use the standard `mcpServers` JSON:
 
 ```json
 {
   "mcpServers": {
     "evolution": {
       "command": "evolution-mcp",
-      "args": ["--config", "/home/you/.config/evolution-mcp/config.toml"]
+      "args": ["serve", "--config", "/home/you/.config/evolution-mcp/config.toml"]
     }
   }
 }

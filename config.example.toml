@@ -8,6 +8,35 @@
 # snippet_bytes = 20000                              # bytes read per message for snippets/scoring
 
 # ---------------------------------------------------------------------------
+# Which AI runs the tools for `evolution-mcp triage` (override with --agent).
+#   local  - built-in loop against an OpenAI-compatible API with tool calling
+#            (Ollama, LM Studio, llama.cpp server, vLLM). Mail stays on your machine.
+#   claude - Claude Code CLI      codex - OpenAI Codex CLI      agy - Google Antigravity CLI
+# ---------------------------------------------------------------------------
+[agent]
+default = "local"
+# language = "svenska"          # language of the summary the AI writes to you
+
+[agent.local]
+base_url = "http://localhost:11434/v1"   # Ollama. LM Studio: http://localhost:1234/v1
+model = ""                               # a model with tool calling, see `ollama list`
+# api_key_env = "LOCAL_LLM_KEY"          # only if your server needs a key
+# max_steps = 25
+# timeout = 300
+
+[agent.claude]
+# model = ""                              # see `claude --help`
+# extra_args = []
+
+[agent.codex]
+# model = ""                              # see `codex --help`
+# extra_args = []
+
+[agent.agy]
+# model = ""                              # see `agy models`
+# extra_args = []
+
+# ---------------------------------------------------------------------------
 # Accounts. Only the folders listed in `mailboxes` can be read or changed.
 # ---------------------------------------------------------------------------
 

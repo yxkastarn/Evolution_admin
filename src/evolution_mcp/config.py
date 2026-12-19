@@ -7,7 +7,12 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from typing import TYPE_CHECKING
+
 from .evolution_sources import DEFAULT_CONFIG_DIR, DEFAULT_DATA_DIR, find_account
+
+if TYPE_CHECKING:
+    from .agents import AgentSettings
 
 DEFAULT_CONFIG_PATH = (
     Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "evolution-mcp" / "config.toml"
@@ -93,6 +98,7 @@ class Config:
     rules: list[Rule]
     snippet_bytes: int = 20000
     path: Path | None = None
+    agent: "AgentSettings | None" = None
 
     def account(self, name: str) -> AccountConfig:
         try:
@@ -251,7 +257,14 @@ def load_config(path: Path | str | None = None) -> Config:
     )
 
     rules = [_rule_from_dict(r) for r in data.get("rules", [])]
+    from .agents import parse_agent_settings
+
+    try:
+        agent = parse_agent_settings(data.get("agent", {}))
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
     return Config(
+        agent=agent,
         accounts=accounts,
         priority=priority,
         rules=rules,

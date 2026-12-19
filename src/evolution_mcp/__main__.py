@@ -1,8 +1,13 @@
 """Command line entry point.
 
-    evolution-mcp [serve] [--config PATH]   run the MCP server on stdio (default)
-    evolution-mcp discover                  print a config skeleton from Evolution's accounts
-    evolution-mcp check [--config PATH]     test login and list folders for each account
+    evolution-mcp [serve] [--review-only]        run the MCP server on stdio (default)
+    evolution-mcp discover                       print a config skeleton from Evolution's accounts
+    evolution-mcp check                          test login and folders for each account
+    evolution-mcp setup --agent claude|codex|agy register the MCP server in that AI client
+    evolution-mcp triage --agent local|claude|codex|agy --account NAME [--mailbox INBOX]
+                                                 let the chosen AI triage a mailbox
+
+All commands take --config PATH (default ~/.config/evolution-mcp/config.toml).
 """
 
 from __future__ import annotations
@@ -24,6 +29,14 @@ def discover(config_dir: Path | None = None) -> str:
     lines = [
         "# evolution-mcp config, generated from Evolution's accounts.",
         f"# Save as {DEFAULT_CONFIG_PATH} and edit 'mailboxes' to the folders the assistant may use.",
+        "",
+        "[agent]",
+        'default = "local"           # local | claude | codex | agy',
+        '# language = "svenska"',
+        "",
+        "[agent.local]               # any OpenAI-compatible API with tool calling",
+        'base_url = "http://localhost:11434/v1"   # Ollama; LM Studio: http://localhost:1234/v1',
+        'model = ""                  # e.g. a tool-calling model you have pulled',
         "",
         "[priority]",
         'vip_senders = []            # e.g. ["boss@example.com", "@bigcustomer.com"]',
@@ -91,12 +104,77 @@ def check(config_path: str | None) -> int:
     return status
 
 
+def _agent_choice(args, cfg) -> str:
+    from .agents import AGENTS
+
+    agent = args.agent or (cfg.agent.default if cfg and cfg.agent else "local")
+    if agent not in AGENTS:
+        sys.exit(f"Unknown agent '{agent}'. Choose one of: {', '.join(AGENTS)}")
+    return agent
+
+
+def triage(args) -> int:
+    from .agents import AgentError, run_cli_agent, run_local_agent
+    from .config import load_config
+    from .server import triage_prompt
+
+    cfg = load_config(args.config)
+    agent = _agent_choice(args, cfg)
+    if args.account not in cfg.accounts:
+        sys.exit(f"Unknown account '{args.account}'. Configured: {', '.join(cfg.accounts)}")
+    review_only = not args.allow_changes
+    opts = cfg.agent.get(agent) if cfg.agent else {}
+    language = args.language or (cfg.agent.language if cfg.agent else None)
+    prompt = args.prompt or triage_prompt(args.account, args.mailbox, review_only=review_only,
+                                          language=language, interactive=False)
+    model = args.model or opts.get("model")
+    try:
+        if agent == "local":
+            print(run_local_agent(prompt, args.config or str(cfg.path), review_only, opts, model=model))
+            return 0
+        return run_cli_agent(agent, prompt, args.config or str(cfg.path), review_only, model,
+                             list(opts.get("extra_args", [])) + list(args.agent_arg or []))
+    except AgentError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+def setup(args) -> int:
+    from .agents import AgentError, setup_agent
+
+    if not args.agent:
+        sys.exit("Choose the client with --agent claude|codex|agy|local")
+    try:
+        for line in setup_agent(args.agent, args.config, args.review_only, dry_run=args.dry_run):
+            print(line)
+    except AgentError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
+    from .agents import AGENTS
+
     parser = argparse.ArgumentParser(prog="evolution-mcp", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", nargs="?", default="serve", choices=["serve", "discover", "check"])
+    parser.add_argument("command", nargs="?", default="serve",
+                        choices=["serve", "discover", "check", "setup", "triage"])
     parser.add_argument("--config", help=f"config file (default {DEFAULT_CONFIG_PATH})")
-    parser.add_argument("--evolution-config-dir", help="Evolution config dir (default ~/.config/evolution)")
+    parser.add_argument("--evolution-config-dir", help="discover: Evolution config dir (default ~/.config/evolution)")
+    parser.add_argument("--review-only", action="store_true",
+                        help="serve/setup: read, score, preview and draft only; no moves or label/flag changes")
+    parser.add_argument("--agent", choices=AGENTS, help="setup/triage: which AI to use (default from [agent])")
+    parser.add_argument("--account", help="triage: account name from the config")
+    parser.add_argument("--mailbox", default="INBOX", help="triage: mailbox (default INBOX)")
+    parser.add_argument("--model", help="triage: model name for the chosen agent")
+    parser.add_argument("--language", help="triage: language for the summary, e.g. svenska")
+    parser.add_argument("--prompt", help="triage: use your own instructions instead of the built-in triage")
+    parser.add_argument("--allow-changes", action="store_true",
+                        help="triage: let the AI set priorities and run sorting rules (default: review only)")
+    parser.add_argument("--agent-arg", action="append",
+                        help="triage: extra argument passed to the agent CLI (repeatable)")
+    parser.add_argument("--dry-run", action="store_true", help="setup: only print what would be done")
     args = parser.parse_args(argv)
 
     if args.command == "discover":
@@ -104,10 +182,16 @@ def main(argv: list[str] | None = None) -> None:
         return
     if args.command == "check":
         sys.exit(check(args.config))
+    if args.command == "setup":
+        sys.exit(setup(args))
+    if args.command == "triage":
+        if not args.account:
+            sys.exit("triage needs --account")
+        sys.exit(triage(args))
 
     from .server import run
 
-    run(args.config)
+    run(args.config, review_only=args.review_only)
 
 
 if __name__ == "__main__":

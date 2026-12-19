@@ -61,13 +61,54 @@ WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHin
 MOVE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 
 
-def build_server(config_path: str | None = None, service: MailService | None = None) -> MCPServer:
+REVIEW_NOTE = """
+REVIEW MODE: this server was started with --review-only. You can read, score
+and write drafts, and preview sorting, but not move messages or change
+labels/flags. Present your proposed changes to the user instead.
+"""
+
+MODIFYING_TOOLS = {"set_priority", "set_labels", "set_flags", "move_messages"}
+
+
+def triage_prompt(account: str, mailbox: str = "INBOX", *, review_only: bool = False,
+                  language: str | None = None, interactive: bool = True) -> str:
+    steps = [
+        f"Triage the '{mailbox}' mailbox of account '{account}' in Evolution.",
+        "1. Call prioritize_mailbox (apply=false) and review the scores; read unclear messages "
+        "with get_message.",
+        "2. Present a short table: high / normal / low with one line per message and why.",
+        "3. Preview sorting with apply_sort_rules (dry_run=true) and suggest moves for messages "
+        "no rule covers.",
+        "4. For each message that needs my reply, write a concise draft with create_draft "
+        "(reply_to_uid + reply_mailbox) in the language of the original message. Never invent "
+        "facts, dates or commitments; leave [placeholders] where you need my input.",
+    ]
+    if review_only:
+        steps.append("5. Do not try to move messages or change labels; list the changes you recommend.")
+    elif interactive:
+        steps.append("5. Ask me before moving anything; after I confirm, apply priorities with "
+                     "set_priority and moves with move_messages.")
+    else:
+        steps.append("5. Apply priorities with set_priority. Only move messages that a sorting rule "
+                     "matched (apply_sort_rules with dry_run=false).")
+    if language:
+        steps.append(f"Write your summary to me in {language}.")
+    return "\n".join(steps)
+
+
+def build_server(config_path: str | None = None, service: MailService | None = None,
+                 review_only: bool = False) -> MCPServer:
     global _config_path, _service
     _config_path = config_path
     if service is not None:
         _service = service
 
-    mcp = MCPServer(name="evolution-mail", instructions=INSTRUCTIONS, version="0.1.0")
+    mcp = MCPServer(name="evolution-mail", instructions=INSTRUCTIONS + (REVIEW_NOTE if review_only else ""),
+                    version="0.2.0")
+
+    def _no_changes(what: str):
+        if review_only:
+            raise ToolError(f"{what} is disabled in review mode (server started with --review-only)")
 
     @mcp.tool(annotations=READ)
     @_safe
@@ -120,6 +161,8 @@ def build_server(config_path: str | None = None, service: MailService | None = N
         With apply=true, high messages get the configured high labels (default:
         Important + flag) and low messages the low labels (default: Later).
         """
+        if apply:
+            _no_changes("apply=true")
         return _svc().prioritize(account, mailbox, limit=limit, unread_only=unread_only,
                                  since_days=since_days, apply=apply)
 
@@ -163,6 +206,8 @@ def build_server(config_path: str | None = None, service: MailService | None = N
         since_days: int | None = None,
     ) -> dict[str, Any]:
         """Run the sorting rules from the config file. Defaults to dry_run=true, which only returns the plan."""
+        if not dry_run:
+            _no_changes("dry_run=false")
         return _svc().apply_rules(account, mailbox, dry_run=dry_run, limit=limit,
                                   unread_only=unread_only, since_days=since_days)
 
@@ -192,20 +237,13 @@ def build_server(config_path: str | None = None, service: MailService | None = N
     @mcp.prompt()
     def triage(account: str, mailbox: str = "INBOX") -> str:
         """Prioritize a mailbox, propose sorting, and draft replies for messages that need one."""
-        return (
-            f"Triage the '{mailbox}' mailbox of account '{account}' in Evolution.\n"
-            "1. Call prioritize_mailbox (apply=false) and review the scores; read unclear messages "
-            "with get_message.\n"
-            "2. Present a short table: high / normal / low with one line per message and why.\n"
-            "3. Propose sorting (apply_sort_rules with dry_run=true, and/or move_messages) and ask me "
-            "before moving anything.\n"
-            "4. For each message that needs my reply, write a concise draft with create_draft "
-            "(reply_to_uid + reply_mailbox) in the language of the original message.\n"
-            "5. After I confirm, apply priorities with set_priority."
-        )
+        return triage_prompt(account, mailbox, review_only=review_only)
 
+    if review_only:
+        for name in MODIFYING_TOOLS:
+            mcp.remove_tool(name)
     return mcp
 
 
-def run(config_path: str | None = None) -> None:
-    build_server(config_path).run("stdio")
+def run(config_path: str | None = None, review_only: bool = False) -> None:
+    build_server(config_path, review_only=review_only).run("stdio")
