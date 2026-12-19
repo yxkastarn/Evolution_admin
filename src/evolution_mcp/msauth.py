@@ -85,7 +85,16 @@ class MicrosoftAuth:
     def device_login(self, show=print, sleep=time.sleep) -> None:
         start = _post(f"{self.base}/devicecode", {"client_id": self.client_id, "scope": SCOPES})
         if "device_code" not in start:
-            raise AuthError(f"Could not start sign-in: {start.get('error')}: {start.get('error_description', '')}")
+            desc = start.get("error_description", "")
+            hint = ""
+            if "AADSTS50059" in desc:
+                hint = (" Hint: set tenant = \"<your domain or Directory (tenant) ID>\" for this account "
+                        "(the app registration is single-tenant).")
+            elif "AADSTS7000218" in desc:
+                hint = " Hint: turn on 'Allow public client flows' under Authentication in the app registration."
+            elif "AADSTS700016" in desc:
+                hint = " Hint: client_id or tenant is wrong (the app was not found in that tenant)."
+            raise AuthError(f"Could not start sign-in: {start.get('error')}: {desc}{hint}")
         show(start.get("message") or f"Open {start['verification_uri']} and enter the code {start['user_code']}")
         interval = int(start.get("interval", 5))
         deadline = time.time() + int(start.get("expires_in", 900))
