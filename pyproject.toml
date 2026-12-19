@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "evolution-mcp"
+version = "0.1.0"
+description = "MCP server that sorts, prioritizes and drafts email for the GNOME Evolution mail client"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.0,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+evolution-mcp = "evolution_mcp.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/evolution_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
