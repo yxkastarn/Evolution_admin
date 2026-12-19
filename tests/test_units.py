@@ -196,3 +196,27 @@ def test_html_only_body_snippet():
     raw = make_message("Hi", "a@b.example", body="", html="<p>Hello <b>there</b></p><style>x{}</style>")
     s = summarize(raw, uid="1", mailbox="INBOX", flags=set())
     assert "Hello" in s.snippet
+
+
+def test_unknown_evolution_uid_lists_accounts(tmp_path, capsys):
+    from evolution_mcp.__main__ import main
+
+    src = tmp_path / "sources"
+    src.mkdir()
+    (src / "real-uid.source").write_text(
+        "[Data Source]\nDisplayName=Jobb\n[Mail Account]\nBackendName=imapx\n"
+        "[Authentication]\nHost=imap.example.se\nUser=petter\n")
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'[general]\nevolution_config_dir = "{tmp_path}"\n'
+                   '[[accounts]]\nname = "pocdev"\nevolution_uid = "<uid>"\nmailboxes = ["INBOX"]\n')
+    with pytest.raises(SystemExit) as exc:
+        main(["check", "--config", str(cfg)])
+    msg = str(exc.value)
+    assert msg.startswith("Config error:") and "real-uid" in msg and "Jobb" in msg
+
+
+def test_invalid_toml_is_config_error(tmp_path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text("[[accounts]\nname=")
+    with pytest.raises(ConfigError, match="not valid TOML"):
+        load_config(cfg)

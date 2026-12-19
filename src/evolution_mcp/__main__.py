@@ -16,7 +16,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .config import DEFAULT_CONFIG_PATH
+from .config import DEFAULT_CONFIG_PATH, ConfigError
 from .evolution_sources import discover_accounts
 
 
@@ -176,6 +176,13 @@ def main(argv: list[str] | None = None) -> None:
                         help="triage: extra argument passed to the agent CLI (repeatable)")
     parser.add_argument("--dry-run", action="store_true", help="setup: only print what would be done")
     args = parser.parse_args(argv)
+    try:
+        _dispatch(args)
+    except ConfigError as exc:
+        sys.exit(f"Config error: {exc}")
+
+
+def _dispatch(args) -> None:
 
     if args.command == "discover":
         print(discover(Path(args.evolution_config_dir).expanduser() if args.evolution_config_dir else None))
