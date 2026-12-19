@@ -1,0 +1,109 @@
+# evolution-mcp configuration
+# Default location: ~/.config/evolution-mcp/config.toml  (or set EVOLUTION_MCP_CONFIG)
+# Tip: `evolution-mcp discover` prints a starting point from your Evolution accounts.
+
+[general]
+# evolution_config_dir = "~/.config/evolution"      # where Evolution keeps sources/*.source
+# evolution_data_dir   = "~/.local/share/evolution" # local folders live in mail/local
+# snippet_bytes = 20000                              # bytes read per message for snippets/scoring
+
+# ---------------------------------------------------------------------------
+# Which AI runs the tools for `evolution-mcp triage` (override with --agent).
+#   local  - built-in loop against an OpenAI-compatible API with tool calling
+#            (Ollama, LM Studio, llama.cpp server, vLLM). Mail stays on your machine.
+#   claude - Claude Code CLI      codex - OpenAI Codex CLI      agy - Google Antigravity CLI
+# ---------------------------------------------------------------------------
+[agent]
+default = "local"
+# language = "svenska"          # language of the summary the AI writes to you
+
+[agent.local]
+base_url = "http://localhost:11434/v1"   # Ollama. LM Studio: http://localhost:1234/v1
+model = ""                               # a model with tool calling, see `ollama list`
+# api_key_env = "LOCAL_LLM_KEY"          # only if your server needs a key
+# max_steps = 25
+# timeout = 300
+
+[agent.claude]
+# model = ""                              # see `claude --help`
+# extra_args = []
+
+[agent.codex]
+# model = ""                              # see `codex --help`
+# extra_args = []
+
+[agent.agy]
+# model = ""                              # see `agy models`
+# extra_args = []
+
+# ---------------------------------------------------------------------------
+# Accounts. Only the folders listed in `mailboxes` can be read or changed.
+# ---------------------------------------------------------------------------
+
+[[accounts]]
+name = "work"
+# Take host, port, user, security, address and Drafts folder from Evolution.
+# The uid is the file name (without .source) in ~/.config/evolution/sources/.
+evolution_uid = "1700000000.12345.1@myhost"
+mailboxes = ["INBOX", "Projects"]
+move_targets = ["Archive", "Newsletters", "Receipts"]
+# drafts_folder = "Drafts"          # default: Evolution's setting for the identity, else "Drafts"
+# Password: by default read from the keyring entry Evolution saved (needs `secret-tool`).
+# password_command = "pass show mail/work"
+# password_env = "WORK_MAIL_PASSWORD"
+
+# An IMAP account configured by hand (no Evolution lookup):
+# [[accounts]]
+# name = "private"
+# type = "imap"
+# host = "imap.example.com"
+# port = 993
+# security = "ssl"                  # ssl | starttls | none
+# user = "me@example.com"
+# address = "me@example.com"
+# full_name = "Me Myself"
+# password_command = "secret-tool lookup service evolution-mcp account private"
+# mailboxes = ["INBOX"]
+# move_targets = ["Archive"]
+
+# Evolution's "On This Computer" folders (Maildir). Labels can't be set here,
+# only read/flagged state; priority uses the flag.
+# [[accounts]]
+# name = "local"
+# evolution_uid = "local"
+# mailboxes = ["Inbox"]
+# move_targets = ["Archive"]
+
+# ---------------------------------------------------------------------------
+# Priority scoring (0-100). Results >= high_threshold are "high",
+# <= low_threshold are "low", everything else "normal".
+# ---------------------------------------------------------------------------
+[priority]
+vip_senders = ["boss@example.com", "@bigcustomer.com"]   # exact address or @domain
+urgent_keywords = ["urgent", "asap", "deadline", "action required", "brådskande", "viktigt"]
+low_keywords = ["newsletter", "unsubscribe", "nyhetsbrev", "webinar"]
+high_threshold = 60
+low_threshold = 25
+high_labels = ["important"]   # Evolution labels set on high priority mail
+low_labels = ["later"]        # ... and on low priority mail
+flag_high = true              # also flag high priority mail
+
+# ---------------------------------------------------------------------------
+# Sorting rules, checked in order; the first match wins.
+# Conditions (all given ones must match; list values match if any entry matches):
+#   from_contains, to_contains, subject_contains, body_contains,
+#   is_mailing_list (true/false), priority ("high"/"normal"/"low"),
+#   account, mailbox
+# Actions: move_to (must be in mailboxes or move_targets), add_labels, mark_read, flag
+# ---------------------------------------------------------------------------
+[[rules]]
+name = "Newsletters"
+is_mailing_list = true
+priority = "low"
+move_to = "Newsletters"
+
+[[rules]]
+name = "Receipts"
+subject_contains = ["receipt", "kvitto", "order confirmation", "orderbekräftelse"]
+move_to = "Receipts"
+add_labels = ["later"]
