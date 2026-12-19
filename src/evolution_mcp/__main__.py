@@ -4,6 +4,7 @@
     evolution-mcp discover                       print a config skeleton from Evolution's accounts
     evolution-mcp check                          test login and folders for each account
     evolution-mcp login --account NAME           sign in to a Microsoft 365 account (device code)
+    evolution-mcp tray [--install]               tray icon menu: run/stop triage, pick AI, settings
     evolution-mcp setup --agent claude|codex|agy register the MCP server in that AI client
     evolution-mcp triage --agent local|claude|codex|agy --account NAME [--mailbox INBOX]
                                                  let the chosen AI triage a mailbox
@@ -201,7 +202,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="evolution-mcp", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", nargs="?", default="serve",
-                        choices=["serve", "discover", "check", "setup", "triage", "login"])
+                        choices=["serve", "discover", "check", "setup", "triage", "login", "tray"])
     parser.add_argument("--config", help=f"config file (default {DEFAULT_CONFIG_PATH})")
     parser.add_argument("--evolution-config-dir", help="discover: Evolution config dir (default ~/.config/evolution)")
     parser.add_argument("--review-only", action="store_true",
@@ -216,6 +217,8 @@ def main(argv: list[str] | None = None) -> None:
                         help="triage: let the AI set priorities and run sorting rules (default: review only)")
     parser.add_argument("--agent-arg", action="append",
                         help="triage: extra argument passed to the agent CLI (repeatable)")
+    parser.add_argument("--install", action="store_true",
+                        help="tray: add a menu entry and start the tray icon at login")
     parser.add_argument("--dry-run", action="store_true", help="setup: only print what would be done")
     args = parser.parse_args(argv)
     try:
@@ -233,6 +236,10 @@ def _dispatch(args) -> None:
         sys.exit(check(args.config))
     if args.command == "setup":
         sys.exit(setup(args))
+    if args.command == "tray":
+        from .tray import main as tray_main
+
+        sys.exit(tray_main(args.config, install=args.install))
     if args.command == "login":
         if not args.account:
             sys.exit("login needs --account")

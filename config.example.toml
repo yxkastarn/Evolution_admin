@@ -36,6 +36,12 @@ model = ""                               # a model with tool calling, see `ollam
 # model = ""                              # see `agy models`
 # extra_args = []
 
+# Tray icon (`evolution-mcp tray`)
+[tray]
+# accounts = ["work"]          # default: all accounts
+# mailbox = "INBOX"
+# interval_minutes = 30
+
 # ---------------------------------------------------------------------------
 # Accounts. Only the folders listed in `mailboxes` can be read or changed.
 # ---------------------------------------------------------------------------

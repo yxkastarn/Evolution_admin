@@ -165,6 +165,37 @@ The token is stored in `~/.config/evolution-mcp/tokens/` (only readable by you) 
 automatically. `INBOX`, `Drafts` and `Archive` work whatever language the folders are shown in;
 other folders use their display names, with `/` for sub-folders (`Inkorg/Projekt`).
 
+## Tray icon
+
+`evolution-mcp tray` puts an icon in the system tray with a menu (in Swedish) to:
+
+* run a triage now for each account (and stop a run in progress)
+* start or stop automatic runs every `interval_minutes`
+* choose the AI (local LLM, Claude, Codex, agy)
+* allow changes, or keep to review and drafts only (the default)
+* show the last result, open the settings file, open Evolution, quit
+
+When a run finishes you get a desktop notification. Results are saved in
+`~/.local/state/evolution-mcp/last-<account>.txt`.
+
+```sh
+evolution-mcp tray              # start the icon
+evolution-mcp tray --install    # add it to the app menu and start it at login
+```
+
+Optional settings:
+
+```toml
+[tray]
+accounts = ["pocdev"]     # default: all accounts
+mailbox = "INBOX"
+interval_minutes = 30     # minimum 5
+```
+
+The icon uses the StatusNotifierItem (AppIndicator) standard over D-Bus. KDE, XFCE, Cinnamon,
+MATE and Budgie show it as is. GNOME needs the "AppIndicator and KStatusNotifierItem Support"
+extension, which Ubuntu turns on by default. It works the same whether Evolution is a Flatpak or not.
+
 ## Choose the AI: local LLM, Claude, Codex or agy
 
 You pick which AI does the work. Set a default under `[agent]` in the config, or pass `--agent`.

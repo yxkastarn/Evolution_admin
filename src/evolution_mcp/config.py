@@ -103,6 +103,7 @@ class Config:
     snippet_bytes: int = 20000
     path: Path | None = None
     agent: "AgentSettings | None" = None
+    tray: dict = field(default_factory=dict)
 
     def account(self, name: str) -> AccountConfig:
         try:
@@ -295,7 +296,12 @@ def load_config(path: Path | str | None = None) -> Config:
         agent = parse_agent_settings(data.get("agent", {}))
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
+    tray = dict(data.get("tray", {}))
+    unknown = [a for a in tray.get("accounts", []) if a not in accounts]
+    if unknown:
+        raise ConfigError(f"[tray] accounts not configured: {', '.join(unknown)}")
     return Config(
+        tray=tray,
         agent=agent,
         accounts=accounts,
         priority=priority,
