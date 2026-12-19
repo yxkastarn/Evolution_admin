@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Mejlassistent</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --text:#1f1f1f; --muted:#666; --border:#d9d9d4; --accent:#3465a4; --ok:#2e7d32; --err:#c62828; --warn:#a15c00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1d1d1d; --card:#2a2a2a; --text:#eee; --muted:#aaa; --border:#444; --accent:#7aa7e0; --ok:#7bc67e; --err:#ef7b7b; --warn:#e0a85a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; border-bottom:1px solid var(--border); background:var(--card); position:sticky; top:0; z-index:2; }
+  header h1 { font-size:18px; margin:0; }
+  nav button { background:none; border:none; padding:8px 12px; color:var(--muted); cursor:pointer; font:inherit; border-bottom:2px solid transparent; }
+  nav button.active { color:var(--text); border-bottom-color:var(--accent); }
+  main { max-width:1000px; margin:0 auto; padding:20px; }
+  section { display:none; } section.active { display:block; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:16px; }
+  .card h3 { margin:0 0 12px; font-size:15px; }
+  label { display:block; margin:8px 0 2px; color:var(--muted); font-size:12px; }
+  input[type=text], input[type=number], input[type=password], select, textarea { width:100%; padding:6px 8px; border:1px solid var(--border); border-radius:5px; background:var(--bg); color:var(--text); font:inherit; }
+  textarea { min-height:70px; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:0 16px; }
+  button.btn { padding:7px 14px; border-radius:5px; border:1px solid var(--border); background:var(--card); color:var(--text); cursor:pointer; font:inherit; margin:8px 8px 0 0; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.danger { color:var(--err); }
+  button:disabled { opacity:.5; cursor:default; }
+  pre { background:var(--bg); border:1px solid var(--border); border-radius:5px; padding:10px; white-space:pre-wrap; max-height:420px; overflow:auto; margin:8px 0 0; }
+  .msg { margin-top:8px; } .ok { color:var(--ok); } .err { color:var(--err); } .warn { color:var(--warn); } .muted { color:var(--muted); }
+  .banner { padding:10px 14px; border-radius:6px; margin-bottom:16px; border:1px solid var(--err); color:var(--err); background:var(--card); white-space:pre-wrap; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; border:1px solid var(--border); font-size:12px; color:var(--muted); margin-left:6px; }
+  #savebar { position:sticky; bottom:0; background:var(--card); border-top:1px solid var(--border); padding:10px 20px; display:flex; align-items:center; gap:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>✉ Mejlassistent</h1>
+  <nav id="tabs">
+    <button data-tab="run" class="active">Kör</button>
+    <button data-tab="accounts">Konton</button>
+    <button data-tab="ai">AI</button>
+    <button data-tab="priority">Prioritering</button>
+    <button data-tab="rules">Regler</button>
+  </nav>
+</header>
+<main>
+  <div id="banner" class="banner" hidden></div>
+
+  <section id="run" class="active">
+    <div class="card">
+      <h3>Kör triage</h3>
+      <div class="row">
+        <div><label>Konto</label><select id="run-account"></select></div>
+        <div><label>Mapp</label><select id="run-mailbox"></select></div>
+        <div><label>AI</label><select id="run-agent"></select></div>
+        <div><label>Modell (valfri)</label><input type="text" id="run-model" placeholder="standard för vald AI"></div>
+      </div>
+      <label><input type="checkbox" id="run-allow"> Tillåt ändringar (sätta etiketter och flytta enligt regler). Annars bara granskning och utkast.</label>
+      <button class="btn primary" id="run-start">▶ Starta</button>
+      <button class="btn" id="run-stop" disabled>■ Stoppa</button>
+      <span id="run-status" class="msg muted"></span>
+      <pre id="run-output">Ingen körning än.</pre>
+    </div>
+  </section>
+
+  <section id="accounts">
+    <div id="account-list"></div>
+    <div class="card">
+      <h3>Konton i Evolution <span id="evo-dir" class="pill"></span></h3>
+      <div id="evo-list"></div>
+    </div>
+  </section>
+
+  <section id="ai">
+    <div class="card">
+      <h3>Vilken AI ska användas som standard?</h3>
+      <div id="agent-choice"></div>
+      <label>Språk för sammanfattningen</label><input type="text" data-path="agent.language" placeholder="t.ex. svenska">
+    </div>
+    <div class="card">
+      <h3>Lokal LLM (Ollama, LM Studio, …)</h3>
+      <div class="row">
+        <div><label>Adress (OpenAI-kompatibelt API)</label><input type="text" data-path="agent.local.base_url" placeholder="http://localhost:11434/v1"></div>
+        <div><label>Modell (måste klara verktygsanrop)</label><input type="text" data-path="agent.local.model" list="model-list" placeholder="välj eller skriv"><datalist id="model-list"></datalist></div>
+      </div>
+      <button class="btn" id="fetch-models">Hämta modeller</button><span id="models-msg" class="msg"></span>
+    </div>
+    <div class="card">
+      <h3>Kommandoradsverktyg</h3>
+      <div class="row">
+        <div><label>Claude: modell (valfri)</label><input type="text" data-path="agent.claude.model"></div>
+        <div><label>Codex: modell (valfri)</label><input type="text" data-path="agent.codex.model"></div>
+        <div><label>agy: modell (valfri)</label><input type="text" data-path="agent.agy.model"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="priority">
+    <div class="card">
+      <h3>Prioritering</h3>
+      <label>Viktiga avsändare (en per rad, adress eller @domän)</label><textarea data-path="priority.vip_senders" data-list="lines"></textarea>
+      <label>Brådskande ord (en per rad)</label><textarea data-path="priority.urgent_keywords" data-list="lines"></textarea>
+      <label>Ord som ger låg prioritet (en per rad)</label><textarea data-path="priority.low_keywords" data-list="lines"></textarea>
+      <div class="row">
+        <div><label>Hög prioritet från poäng</label><input type="number" data-path="priority.high_threshold" placeholder="60"></div>
+        <div><label>Låg prioritet till poäng</label><input type="number" data-path="priority.low_threshold" placeholder="25"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="rules">
+    <div id="rule-list"></div>
+    <button class="btn" id="add-rule">+ Ny regel</button>
+  </section>
+</main>
+<div id="savebar">
+  <button class="btn primary" id="save">Spara inställningar</button>
+  <span id="save-msg" class="msg"></span>
+  <span class="muted" style="margin-left:auto" id="cfg-path"></span>
+</div>
+
+<script>
+const TOKEN = "__TOKEN__";
+let S = null;        // last state from server
+let C = null;        // working copy of the config
+let dirty = false;
+const $ = (s, el=document) => el.querySelector(s);
+const AGENTS = {local:"Lokal LLM", claude:"Claude", codex:"Codex", agy:"Antigravity (agy)"};
+
+async function api(path, body) {
+  const opt = {headers: {"X-Token": TOKEN}};
+  if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  return r.json();
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function get(obj, path) { return path.split(".").reduce((o,k) => (o||{})[k], obj); }
+function set(obj, path, val) { const ks = path.split("."); let o = obj; ks.slice(0,-1).forEach(k => o = o[k] = o[k] || {}); o[ks.at(-1)] = val; }
+function markDirty() { dirty = true; $("#save-msg").textContent = "Osparade ändringar"; $("#save-msg").className = "msg warn"; }
+function list(v) { return (v||"").split(/[,\n]/).map(x => x.trim()).filter(Boolean); }
+
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button, section").forEach(x => x.classList.remove("active"));
+  b.classList.add("active"); $("#" + b.dataset.tab).classList.add("active");
+});
+
+function bindSimple() {
+  document.querySelectorAll("[data-path]").forEach(el => {
+    const v = get(C, el.dataset.path);
+    el.value = el.dataset.list ? (v || []).join("\n") : (v ?? "");
+    el.oninput = () => {
+      let val = el.value;
+      if (el.dataset.list) val = list(val);
+      else if (el.type === "number") val = val === "" ? "" : Number(val);
+      set(C, el.dataset.path, val); markDirty();
+    };
+  });
+  const cur = get(C, "agent.default") || "claude";
+  $("#agent-choice").innerHTML = Object.entries(AGENTS).map(([k, label]) => {
+    const avail = k === "local" ? "" : (S.agents_available[k] ? '<span class="pill ok">installerad</span>' : '<span class="pill">hittades inte</span>');
+    return `<label style="color:var(--text);font-size:14px"><input type="radio" name="agent" value="${k}" ${k===cur?"checked":""}> ${label} ${avail}</label>`;
+  }).join("");
+  document.querySelectorAll("input[name=agent]").forEach(r => r.onchange = () => { set(C, "agent.default", r.value); markDirty(); fillRun(); });
+}
+
+function accountCard(a, i) {
+  const t = a.type || (S.evolution.accounts.find(e => e.uid === a.evolution_uid) || {}).kind || "imap";
+  const login = S.logins[a.name];
+  const field = (key, label, ph="") => `<div><label>${label}</label><input type="text" data-acc="${i}" data-key="${key}" value="${esc(Array.isArray(a[key]) ? a[key].join(", ") : a[key])}" placeholder="${esc(ph)}"></div>`;
+  const evo = S.evolution.accounts.find(e => e.uid === a.evolution_uid) || {};
+  const secName = {"ssl-on-alternate-port":"ssl", "starttls-on-standard-port":"starttls", "none":"none"}[evo.security] || "";
+  let extra = "";
+  if (t === "imap") extra = `<div class="muted" style="margin-top:8px">Tomma fält använder värdena från Evolution (visas i grått). Fyll bara i det som ska ändras.</div>
+      <div class="row">${field("host","IMAP-server", evo.host ? evo.host : "imap.example.com")}${field("port","Port", evo.port ? String(evo.port) : "993")}
+      <div><label>Säkerhet</label><select data-acc="${i}" data-key="security">${["","ssl","starttls","none"].map(o => `<option ${a.security===o||(!a.security&&!o)?"selected":""} value="${o}">${o||("som i Evolution" + (secName ? " (" + secName + ")" : ""))}</option>`).join("")}</select></div>
+      ${field("user","Användarnamn", evo.user || "")}</div>
+      ${evo.port && [25,465,587].includes(Number(evo.port)) && !a.port ? '<div class="warn msg">Evolution har port ' + evo.port + ' sparad, vilket är en port för att skicka e-post. Fyll i IMAP-serverns adress och port (oftast 993).</div>' : ""}
+      <label>Lösenord ${a.password_command || a.password_env ? '<span class="pill ok">sparat</span>' : '<span class="pill">hämtas från Evolutions nyckelring</span>'}</label>
+      <input type="password" id="pw-${i}" placeholder="sparas i nyckelringen, inte i filen"><button class="btn" data-pw="${i}">Spara lösenord</button>`;
+  if (t === "graph") extra = `<div class="muted" style="margin-top:8px">Kräver en egen appregistrering i Microsoft Entra (se README, avsnittet "Microsoft 365 accounts"). Fyll i Client ID, spara och klicka sedan Logga in.</div><div class="row">${field("client_id","Client ID (appregistrering i Entra)")}${field("tenant","Tenant","organizations")}</div>
+      <button class="btn" data-login="${i}">Logga in hos Microsoft</button>
+      <div class="msg" id="login-${i}">${login ? esc(login.message || login.status) : ""}</div>`;
+  return `<div class="card"><h3>${esc(a.name)} <span class="pill">${{imap:"IMAP",graph:"Microsoft 365",maildir:"Lokala mappar"}[t]||t}</span></h3>
+    <div class="row">${field("mailboxes","Mappar AI:n får arbeta i (kommaseparerat)","INBOX")}${field("move_targets","Mappar den får flytta till","Archive")}${field("drafts_folder","Utkastmapp","Drafts")}</div>
+    ${extra}
+    <div><button class="btn" data-check="${i}">Testa anslutning</button><button class="btn danger" data-del="${i}">Ta bort kontot</button></div>
+    <div class="msg" id="check-${i}"></div></div>`;
+}
+
+function renderAccounts() {
+  const accs = C.accounts || [];
+  $("#account-list").innerHTML = accs.length ? accs.map(accountCard).join("") :
+    '<div class="card">Inga konton än. Lägg till ett från Evolution nedan.</div>';
+  document.querySelectorAll("[data-acc]").forEach(el => el.oninput = el.onchange = () => {
+    const a = C.accounts[el.dataset.acc], k = el.dataset.key;
+    a[k] = ["mailboxes","move_targets"].includes(k) ? list(el.value) : (k === "port" ? (el.value ? Number(el.value) : "") : el.value);
+    markDirty();
+  });
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { C.accounts.splice(b.dataset.del, 1); markDirty(); renderAccounts(); fillRun(); });
+  document.querySelectorAll("[data-check]").forEach(b => b.onclick = async () => {
+    const a = C.accounts[b.dataset.check], out = $("#check-" + b.dataset.check);
+    if (dirty) { out.innerHTML = '<span class="warn">Spara först.</span>'; return; }
+    out.textContent = "Testar…"; out.className = "msg muted";
+    const r = await api("/api/check", {account: a.name});
+    out.className = "msg " + (r.ok ? "ok" : "err");
+    out.textContent = r.error ? r.error : (r.ok ? `OK, ${r.folders.length} mappar.` : `Saknas: ${r.missing.join(", ")}. Mappar på servern: ${r.folders.join(", ")}`);
+  });
+  document.querySelectorAll("[data-pw]").forEach(b => b.onclick = async () => {
+    const i = b.dataset.pw, a = C.accounts[i], out = $("#check-" + i);
+    if (dirty) { out.innerHTML = '<span class="warn">Spara först.</span>'; return; }
+    const r = await api("/api/password", {account: a.name, password: $("#pw-" + i).value});
+    out.className = "msg " + (r.ok ? "ok" : "err"); out.textContent = r.ok ? "Lösenordet sparades i nyckelringen." : r.error;
+    if (r.ok) await load();
+  });
+  document.querySelectorAll("[data-login]").forEach(b => b.onclick = async () => {
+    const i = b.dataset.login, out = $("#login-" + i);
+    if (dirty) { out.innerHTML = '<span class="warn">Spara först.</span>'; return; }
+    out.textContent = "Startar inloggning…";
+    const r = await api("/api/login", {account: C.accounts[i].name});
+    out.className = "msg " + (r.status === "error" ? "err" : "");
+    out.textContent = r.message || r.error || r.status;
+  });
+
+  const used = new Set(accs.map(a => a.evolution_uid));
+  $("#evo-dir").textContent = (S.evolution.flatpak ? "Flatpak: " : "") + S.evolution.dir;
+  $("#evo-list").innerHTML = S.evolution.accounts.length ? S.evolution.accounts.map((e, j) => {
+    const label = {imap:"IMAP", graph:"Microsoft 365", maildir:"Lokala mappar"}[e.kind] || `stöds inte (${esc(e.backend)})`;
+    const btn = !e.kind ? "" : used.has(e.uid) ? '<span class="pill ok">tillagt</span>' : `<button class="btn" data-add="${j}">Lägg till</button>`;
+    return `<div style="display:flex;align-items:center;gap:8px;border-top:1px solid var(--border);padding:6px 0">
+      <div style="flex:1"><b>${esc(e.display_name)}</b> <span class="pill">${label}</span><br><span class="muted">${esc(e.address || e.user || "")} ${e.host ? "· " + esc(e.host) + ":" + (e.port||"") : ""}</span></div>${btn}</div>`;
+  }).join("") : '<span class="muted">Hittade inga konton i Evolution.</span>';
+  document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+    const e = S.evolution.accounts[b.dataset.add];
+    let name = (e.address || e.display_name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    while ((C.accounts||[]).some(a => a.name === name)) name += "-2";
+    const acc = {name, evolution_uid: e.uid, mailboxes: [e.kind === "maildir" ? "Inbox" : "INBOX"], move_targets: []};
+    if (e.kind === "graph") acc.client_id = "";
+    (C.accounts = C.accounts || []).push(acc); markDirty(); renderAccounts(); fillRun();
+  });
+}
+
+function renderRules() {
+  const rules = C.rules || [];
+  const f = (i, k, label, ph="") => `<div><label>${label}</label><input type="text" data-rule="${i}" data-key="${k}" value="${esc(Array.isArray(rules[i][k]) ? rules[i][k].join(", ") : rules[i][k])}" placeholder="${ph}"></div>`;
+  $("#rule-list").innerHTML = rules.map((r, i) => `<div class="card"><h3>Regel ${i+1}</h3>
+    <div class="row">${f(i,"name","Namn")}${f(i,"from_contains","Från innehåller (komma)")}${f(i,"subject_contains","Ämne innehåller (komma)")}
+    <div><label>Utskick/nyhetsbrev</label><select data-rule="${i}" data-key="is_mailing_list">
+      <option value="" ${r.is_mailing_list===undefined?"selected":""}>spelar ingen roll</option><option value="true" ${r.is_mailing_list===true?"selected":""}>ja</option><option value="false" ${r.is_mailing_list===false?"selected":""}>nej</option></select></div>
+    ${f(i,"move_to","Flytta till mapp")}${f(i,"add_labels","Lägg till etiketter (komma)","later, important")}</div>
+    <button class="btn danger" data-delrule="${i}">Ta bort</button></div>`).join("") || '<div class="card muted">Inga regler. Regler sorterar mejl automatiskt, till exempel nyhetsbrev till en egen mapp.</div>';
+  document.querySelectorAll("[data-rule]").forEach(el => el.oninput = el.onchange = () => {
+    const r = C.rules[el.dataset.rule], k = el.dataset.key;
+    if (k === "is_mailing_list") { if (el.value === "") delete r[k]; else r[k] = el.value === "true"; }
+    else r[k] = ["from_contains","subject_contains","add_labels"].includes(k) ? list(el.value) : el.value;
+    markDirty();
+  });
+  document.querySelectorAll("[data-delrule]").forEach(b => b.onclick = () => { C.rules.splice(b.dataset.delrule, 1); markDirty(); renderRules(); });
+}
+$("#add-rule").onclick = () => { (C.rules = C.rules || []).push({name: "Ny regel"}); markDirty(); renderRules(); };
+
+function fillRun() {
+  const accs = C.accounts || [], sel = $("#run-account"), prev = sel.value;
+  sel.innerHTML = accs.map(a => `<option>${esc(a.name)}</option>`).join("");
+  if (accs.some(a => a.name === prev)) sel.value = prev;
+  const acc = accs.find(a => a.name === sel.value);
+  $("#run-mailbox").innerHTML = (acc?.mailboxes || ["INBOX"]).map(m => `<option>${esc(m)}</option>`).join("");
+  const ag = $("#run-agent"), prevAg = ag.value || get(C, "agent.default") || "claude";
+  ag.innerHTML = Object.entries(AGENTS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+  ag.value = prevAg;
+}
+$("#run-account").onchange = () => { fillRun(); pollRun(); };
+
+async function pollRun() {
+  const acc = $("#run-account").value; if (!acc) return;
+  const r = await api("/api/run?account=" + encodeURIComponent(acc));
+  $("#run-output").textContent = r.output || "Ingen körning än.";
+  $("#run-start").disabled = r.running; $("#run-stop").disabled = !r.running;
+  $("#run-status").textContent = r.running ? "Kör…" : (r.code === null || r.code === undefined ? "" : r.code === 0 ? "Klar" : `Avslutades med fel (${r.code})`);
+  $("#run-status").className = "msg " + (r.running ? "muted" : r.code === 0 ? "ok" : r.code ? "err" : "muted");
+}
+$("#run-start").onclick = async () => {
+  if (dirty) { $("#run-status").textContent = "Spara inställningarna först."; $("#run-status").className = "msg warn"; return; }
+  const agent = $("#run-agent").value, model = $("#run-model").value.trim();
+  if (agent === "local" && !model && !get(C, "agent.local.model")) {
+    $("#run-status").textContent = "Välj en modell för lokal LLM under fliken AI (eller skriv en här).";
+    $("#run-status").className = "msg err"; return;
+  }
+  const r = await api("/api/run", {account: $("#run-account").value, mailbox: $("#run-mailbox").value, agent, model: model || null, allow_changes: $("#run-allow").checked});
+  if (!r.ok) { $("#run-status").textContent = r.error; $("#run-status").className = "msg err"; }
+  pollRun();
+};
+$("#run-stop").onclick = async () => { await api("/api/stop", {account: $("#run-account").value}); pollRun(); };
+
+$("#fetch-models").onclick = async () => {
+  const base = get(C, "agent.local.base_url") || "http://localhost:11434/v1";
+  $("#models-msg").textContent = " Hämtar…";
+  const r = await api("/api/models?base_url=" + encodeURIComponent(base));
+  if (r.ok) { $("#model-list").innerHTML = r.models.map(m => `<option value="${esc(m)}">`).join(""); $("#models-msg").textContent = ` ${r.models.length} modeller hittades. Klicka i fältet för att välja.`; $("#models-msg").className = "msg ok"; }
+  else { $("#models-msg").textContent = " " + r.error; $("#models-msg").className = "msg err"; }
+};
+
+$("#save").onclick = async () => {
+  const r = await api("/api/config", {config: C});
+  if (r.ok) { dirty = false; $("#save-msg").textContent = "Sparat."; $("#save-msg").className = "msg ok"; await load(); }
+  else { $("#save-msg").textContent = r.errors.join("; "); $("#save-msg").className = "msg err"; }
+};
+window.onbeforeunload = () => dirty ? "Osparade ändringar" : undefined;
+
+async function load() {
+  S = await api("/api/state");
+  C = JSON.parse(JSON.stringify(S.config || {}));
+  $("#cfg-path").textContent = S.config_path + (S.config_exists ? "" : " (skapas när du sparar)");
+  const b = $("#banner");
+  b.hidden = !S.config_errors.length; b.textContent = "Problem i inställningarna: " + S.config_errors.join("\n");
+  bindSimple(); renderAccounts(); renderRules(); fillRun(); pollRun();
+}
+load();
+setInterval(pollRun, 2000);
+</script>
+</body>
+</html>

@@ -261,7 +261,10 @@ def run_local_agent(prompt: str, config_path: str | None, review_only: bool, opt
 
     model = model or opts.get("model")
     if not model:
-        raise AgentError("Set [agent.local] model (e.g. a tool-calling model in Ollama) or pass --model")
+        raise AgentError(
+            "No model chosen for the local LLM. Pick one in the admin window (evolution-mcp admin, tab AI), "
+            "set [agent.local] model in the config, pass --model, or choose another AI with --agent claude|codex|agy."
+        )
     api_key = os.environ.get(opts["api_key_env"]) if opts.get("api_key_env") else None
     server = build_server(config_path, review_only=review_only)
     agent = LocalAgent(server, base_url=opts.get("base_url", "http://localhost:11434/v1"), model=model,

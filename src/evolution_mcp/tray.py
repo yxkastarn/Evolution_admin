@@ -141,7 +141,8 @@ class TrayController:
                  checked=self.state.allow_changes, action=("allow_changes",)),
             item(separator=True),
             item(label="Visa senaste resultat", action=("open_result",)),
-            item(label="Öppna inställningar", action=("open_config",)),
+            item(label="Öppna adminfönster", action=("open_admin",)),
+            item(label="Öppna inställningsfilen", action=("open_config",)),
             item(label="Öppna Evolution", action=("open_evolution",)),
             item(separator=True),
             item(label="Avsluta", action=("quit",)),
@@ -197,6 +198,8 @@ class TrayController:
                 _open(path)
             else:
                 self.notify("Mejlassistent", "Inget resultat än. Kör en triage först.")
+        elif kind == "open_admin":
+            _open([sys.executable, "-m", "evolution_mcp", "admin", "--config", self.config_path])
         elif kind == "open_config":
             _open(Path(self.config_path))
         elif kind == "open_evolution":

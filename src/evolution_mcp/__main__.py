@@ -4,6 +4,7 @@
     evolution-mcp discover                       print a config skeleton from Evolution's accounts
     evolution-mcp check                          test login and folders for each account
     evolution-mcp login --account NAME           sign in to a Microsoft 365 account (device code)
+    evolution-mcp admin [--install]              admin window: accounts, AI, run/stop, results
     evolution-mcp tray [--install]               tray icon menu: run/stop triage, pick AI, settings
     evolution-mcp setup --agent claude|codex|agy register the MCP server in that AI client
     evolution-mcp triage --agent local|claude|codex|agy --account NAME [--mailbox INBOX]
@@ -26,6 +27,15 @@ def _toml_str(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def _default_agent() -> str:
+    import shutil
+
+    for name in ("claude", "codex", "agy"):
+        if shutil.which(name):
+            return name
+    return "local"
+
+
 def discover(config_dir: Path | None = None) -> str:
     from .evolution_sources import find_evolution_dirs, is_flatpak_dir
 
@@ -38,7 +48,7 @@ def discover(config_dir: Path | None = None) -> str:
         f"# Save as {DEFAULT_CONFIG_PATH} and edit 'mailboxes' to the folders the assistant may use.",
         "",
         "[agent]",
-        'default = "local"           # local | claude | codex | agy',
+        f'default = "{_default_agent()}"           # local | claude | codex | agy',
         '# language = "svenska"',
         "",
         "[agent.local]               # any OpenAI-compatible API with tool calling",
@@ -202,7 +212,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="evolution-mcp", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", nargs="?", default="serve",
-                        choices=["serve", "discover", "check", "setup", "triage", "login", "tray"])
+                        choices=["serve", "discover", "check", "setup", "triage", "login", "tray", "admin"])
     parser.add_argument("--config", help=f"config file (default {DEFAULT_CONFIG_PATH})")
     parser.add_argument("--evolution-config-dir", help="discover: Evolution config dir (default ~/.config/evolution)")
     parser.add_argument("--review-only", action="store_true",
@@ -218,7 +228,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--agent-arg", action="append",
                         help="triage: extra argument passed to the agent CLI (repeatable)")
     parser.add_argument("--install", action="store_true",
-                        help="tray: add a menu entry and start the tray icon at login")
+                        help="tray/admin: add an app menu entry (tray: also start at login)")
+    parser.add_argument("--no-browser", action="store_true", help="admin: only print the address")
+    parser.add_argument("--port", type=int, default=0, help="admin: port (default: random)")
     parser.add_argument("--dry-run", action="store_true", help="setup: only print what would be done")
     args = parser.parse_args(argv)
     try:
@@ -236,6 +248,10 @@ def _dispatch(args) -> None:
         sys.exit(check(args.config))
     if args.command == "setup":
         sys.exit(setup(args))
+    if args.command == "admin":
+        from .admin import main as admin_main
+
+        sys.exit(admin_main(args.config, install=args.install, no_browser=args.no_browser, port=args.port))
     if args.command == "tray":
         from .tray import main as tray_main
 
