@@ -29,6 +29,12 @@ def open_backend(acct: AccountConfig) -> MailBackend:
         from .backends.maildir import MaildirBackend
 
         return MaildirBackend(acct.path)  # type: ignore[arg-type]
+    if acct.type == "graph":
+        from .backends.graph import GraphBackend
+        from .msauth import MicrosoftAuth
+
+        auth = MicrosoftAuth(acct.name, acct.client_id or "", acct.tenant)
+        return GraphBackend(auth.access_token)
     from .backends.imap import ImapBackend
 
     password = resolve_password(
@@ -89,7 +95,7 @@ class MailService:
                 "selected_mailboxes": a.mailboxes,
                 "move_targets": a.move_targets,
                 "drafts_folder": a.drafts_folder,
-                "labels_supported": a.type == "imap",
+                "labels_supported": a.type in ("imap", "graph"),
             }
             for a in self.config.accounts.values()
         ]
@@ -264,7 +270,7 @@ class MailService:
                 if not items:
                     continue
                 uids = [i["uid"] for i in items]
-                if rule.add_labels and acct.type == "imap":
+                if rule.add_labels and acct.type in ("imap", "graph"):
                     self.set_labels(account, mailbox, uids, add=rule.add_labels)
                 if rule.mark_read or rule.flag:
                     self.set_flags(account, mailbox, uids, read=True if rule.mark_read else None,

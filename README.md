@@ -16,6 +16,7 @@ Evolution does:
 | Evolution account type | How the server reaches it | What shows up in Evolution |
 | --- | --- | --- |
 | IMAP (`imapx`) | Connects to the same IMAP server, using the host/user from Evolution's account settings and the password Evolution saved in the GNOME keyring | Moves, read/flag state, **Evolution labels** (IMAP keywords such as `$Labelimportant`), drafts. Visible after Evolution refreshes the folder. |
+| Microsoft 365 (`microsoft365`) | Microsoft Graph API, with its own sign-in (see below) | Moves, read/flag state, labels as **Outlook categories** (Important, Later, ...), drafts. Visible after Evolution syncs. |
 | On This Computer (local Maildir) | Reads/writes `~/.local/share/evolution/mail/local` | Moves, read/flag state, drafts. Labels are kept in Evolution's own database, so they can't be set from outside; priority uses the flag instead. |
 
 Account details come from `~/.config/evolution/sources/*.source` and the password from the
@@ -126,6 +127,74 @@ Notes:
   `INBOX.Projects` depending on the server's separator. `list_mailboxes` shows the exact names.
 * Custom labels must also exist in Evolution (Preferences → Mail Preferences → Labels) to be shown
   with a name and colour. The tag is derived from the label name the same way Evolution does it.
+
+## Microsoft 365 accounts
+
+Evolution's Microsoft 365 accounts talk to Microsoft Graph, and so does this server. Evolution
+keeps its own sign-in token inside its keyring, which other programs can't use, so this server
+signs in separately. You need an app registration once:
+
+1. Open the [Microsoft Entra admin center](https://entra.microsoft.com) → **App registrations** →
+   **New registration**. Pick any name. Supported accounts: your organization only (or any, for
+   personal accounts too).
+2. Under **Authentication**, add the platform **Mobile and desktop applications** and turn on
+   **Allow public client flows**.
+3. Under **API permissions**, add the Microsoft Graph *delegated* permissions **Mail.ReadWrite**,
+   **User.Read** and **offline_access**. Some organizations require an admin to grant consent.
+4. Copy the **Application (client) ID** and, if you like, the **Directory (tenant) ID**.
+
+Then in the config (``discover`` writes this block for Microsoft 365 accounts):
+
+```toml
+[[accounts]]
+name = "pocdev"
+evolution_uid = "<uid of the Microsoft 365 mail account>"
+client_id = "<Application (client) ID>"
+tenant = "<Directory (tenant) ID or your domain>"   # default "organizations"
+mailboxes = ["INBOX"]
+move_targets = ["Archive"]
+```
+
+Sign in once. It shows a code to enter at microsoft.com/devicelogin:
+
+```sh
+evolution-mcp login --account pocdev
+```
+
+The token is stored in `~/.config/evolution-mcp/tokens/` (only readable by you) and refreshed
+automatically. `INBOX`, `Drafts` and `Archive` work whatever language the folders are shown in;
+other folders use their display names, with `/` for sub-folders (`Inkorg/Projekt`).
+
+## Tray icon
+
+`evolution-mcp tray` puts an icon in the system tray with a menu (in Swedish) to:
+
+* run a triage now for each account (and stop a run in progress)
+* start or stop automatic runs every `interval_minutes`
+* choose the AI (local LLM, Claude, Codex, agy)
+* allow changes, or keep to review and drafts only (the default)
+* show the last result, open the settings file, open Evolution, quit
+
+When a run finishes you get a desktop notification. Results are saved in
+`~/.local/state/evolution-mcp/last-<account>.txt`.
+
+```sh
+evolution-mcp tray              # start the icon
+evolution-mcp tray --install    # add it to the app menu and start it at login
+```
+
+Optional settings:
+
+```toml
+[tray]
+accounts = ["pocdev"]     # default: all accounts
+mailbox = "INBOX"
+interval_minutes = 30     # minimum 5
+```
+
+The icon uses the StatusNotifierItem (AppIndicator) standard over D-Bus. KDE, XFCE, Cinnamon,
+MATE and Budgie show it as is. GNOME needs the "AppIndicator and KStatusNotifierItem Support"
+extension, which Ubuntu turns on by default. It works the same whether Evolution is a Flatpak or not.
 
 ## Choose the AI: local LLM, Claude, Codex or agy
 

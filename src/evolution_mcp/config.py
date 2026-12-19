@@ -36,7 +36,7 @@ class ConfigError(ValueError):
 @dataclass
 class AccountConfig:
     name: str
-    type: str  # "imap" or "maildir"
+    type: str  # "imap", "maildir" or "graph" (Microsoft 365)
     mailboxes: list[str]
     move_targets: list[str] = field(default_factory=list)
     drafts_folder: str = "Drafts"
@@ -54,6 +54,9 @@ class AccountConfig:
     evolution_flatpak: bool = False  # Evolution runs as a Flatpak (affects password lookup)
     # Maildir
     path: Path | None = None
+    # Microsoft Graph (Microsoft 365)
+    client_id: str | None = None
+    tenant: str = "organizations"
 
     def allowed_targets(self) -> set[str]:
         return set(self.mailboxes) | set(self.move_targets)
@@ -100,6 +103,7 @@ class Config:
     snippet_bytes: int = 20000
     path: Path | None = None
     agent: "AgentSettings | None" = None
+    tray: dict = field(default_factory=dict)
 
     def account(self, name: str) -> AccountConfig:
         try:
@@ -160,12 +164,14 @@ def _account_from_dict(raw: dict, evolution_config_dir: Path, evolution_data_dir
             acct_type = "maildir"
         elif evo and evo.backend in ("imapx", "imap"):
             acct_type = "imap"
+        elif evo and evo.backend == "microsoft365":
+            acct_type = "graph"
         elif raw.get("path"):
             acct_type = "maildir"
         else:
             acct_type = "imap"
-    if acct_type not in ("imap", "maildir"):
-        raise ConfigError(f"Account '{name}': type must be 'imap' or 'maildir'")
+    if acct_type not in ("imap", "maildir", "graph"):
+        raise ConfigError(f"Account '{name}': type must be 'imap', 'maildir' or 'graph'")
 
     security = raw.get("security") or (evo and _SECURITY_MAP.get(evo.security or "")) or "ssl"
     if security not in ("ssl", "starttls", "none"):
@@ -200,6 +206,15 @@ def _account_from_dict(raw: dict, evolution_config_dir: Path, evolution_data_dir
         evolution_flatpak=is_flatpak_dir(evolution_config_dir),
         path=Path(path).expanduser() if path else None,
     )
+    if acct.type == "graph":
+        m365 = evo.extra if evo else {}
+        override = (m365.get("OverrideOauth2", "false").lower() == "true")
+        acct.client_id = raw.get("client_id") or (m365.get("Oauth2ClientId") if override else None)
+        acct.tenant = raw.get("tenant") or (m365.get("Oauth2Tenant") if override else None) or "organizations"
+        acct.address = acct.address or m365.get("Email")
+        if raw.get("drafts_folder") is None and not (evo and evo.drafts_folder):
+            acct.drafts_folder = "Drafts"
+        return acct
     if acct.type == "imap" and (not acct.host or not acct.user):
         raise ConfigError(f"Account '{name}': IMAP accounts need host and user (or evolution_uid)")
     return acct
@@ -281,7 +296,12 @@ def load_config(path: Path | str | None = None) -> Config:
         agent = parse_agent_settings(data.get("agent", {}))
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
+    tray = dict(data.get("tray", {}))
+    unknown = [a for a in tray.get("accounts", []) if a not in accounts]
+    if unknown:
+        raise ConfigError(f"[tray] accounts not configured: {', '.join(unknown)}")
     return Config(
+        tray=tray,
         agent=agent,
         accounts=accounts,
         priority=priority,
