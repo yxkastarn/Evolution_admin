@@ -139,7 +139,19 @@ def _account_from_dict(raw: dict, evolution_config_dir: Path, evolution_data_dir
     evo_uid = raw.get("evolution_uid")
     evo = find_account(evo_uid, evolution_config_dir) if evo_uid else None
     if evo_uid and evo is None and evo_uid != "local":
-        raise ConfigError(f"Account '{name}': no Evolution account with uid '{evo_uid}' found")
+        from .evolution_sources import discover_accounts
+
+        known = discover_accounts(evolution_config_dir)
+        if known:
+            listing = "\n".join(
+                f"  {a.uid}   ({a.display_name}, {a.user or a.address or '-'}@{a.host or 'local'})" for a in known
+            )
+            hint = (f"Mail accounts found in {evolution_config_dir / 'sources'}:\n{listing}\n"
+                    'Set evolution_uid to one of these uids, or "local" for On This Computer.')
+        else:
+            hint = (f"No Evolution mail accounts found in {evolution_config_dir / 'sources'}. "
+                    "Set host/user/security for the account instead (see config.example.toml).")
+        raise ConfigError(f"Account '{name}': no Evolution account with uid '{evo_uid}' found.\n{hint}")
 
     acct_type = raw.get("type")
     if not acct_type:
@@ -225,8 +237,11 @@ def load_config(path: Path | str | None = None) -> Config:
         raise ConfigError(
             f"Config file not found: {path}. Run 'evolution-mcp discover' to generate one."
         )
-    with path.open("rb") as fh:
-        data = tomllib.load(fh)
+    try:
+        with path.open("rb") as fh:
+            data = tomllib.load(fh)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
 
     general = data.get("general", {})
     evo_cfg = Path(general.get("evolution_config_dir", DEFAULT_CONFIG_DIR)).expanduser()
