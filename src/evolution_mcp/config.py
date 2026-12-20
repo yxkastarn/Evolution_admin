@@ -210,8 +210,12 @@ def _account_from_dict(raw: dict, evolution_config_dir: Path, evolution_data_dir
         m365 = evo.extra if evo else {}
         override = (m365.get("OverrideOauth2", "false").lower() == "true")
         acct.client_id = raw.get("client_id") or (m365.get("Oauth2ClientId") if override else None)
-        acct.tenant = raw.get("tenant") or (m365.get("Oauth2Tenant") if override else None) or "organizations"
         acct.address = acct.address or m365.get("Email")
+        # Single-tenant app registrations need a tenant-specific endpoint; the mail
+        # domain works as tenant name for the organization's verified domains.
+        domain = acct.address.rsplit("@", 1)[1] if acct.address and "@" in acct.address else None
+        acct.tenant = (raw.get("tenant") or (m365.get("Oauth2Tenant") if override else None)
+                       or domain or "organizations")
         if raw.get("drafts_folder") is None and not (evo and evo.drafts_folder):
             acct.drafts_folder = "Drafts"
         return acct

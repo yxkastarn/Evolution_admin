@@ -233,3 +233,24 @@ def test_discover_microsoft365(tmp_path):
                    + '[[accounts]]\nname = "p"\nevolution_uid = "m365"\nmailboxes = ["INBOX"]\n')
     acct = load_config(cfg).account("p")
     assert (acct.type, acct.client_id, acct.tenant) == ("graph", "my-client", "pocdev.example")
+
+
+def test_tenant_defaults_to_mail_domain(tmp_path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'[general]\nevolution_config_dir = "{tmp_path}"\n'
+                   '[[accounts]]\nname = "a"\ntype = "graph"\nclient_id = "c"\naddress = "p@pocdev.example"\n'
+                   'mailboxes = ["INBOX"]\n'
+                   '[[accounts]]\nname = "b"\ntype = "graph"\nclient_id = "c"\ntenant = "t-id"\n'
+                   'address = "p@pocdev.example"\nmailboxes = ["INBOX"]\n')
+    c = load_config(cfg)
+    assert c.account("a").tenant == "pocdev.example"
+    assert c.account("b").tenant == "t-id"
+
+
+def test_sign_in_error_hint(tmp_path, monkeypatch):
+    from evolution_mcp import msauth
+
+    monkeypatch.setattr(msauth, "_post", lambda url, data, timeout=30: {
+        "error": "invalid_request", "error_description": "AADSTS50059: No tenant-identifying information found"})
+    with pytest.raises(msauth.AuthError, match="set tenant"):
+        MicrosoftAuth("a", "c", store=TokenStore("a", tmp_path)).device_login(show=lambda m: None)
