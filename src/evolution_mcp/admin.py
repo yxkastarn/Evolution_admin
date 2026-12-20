@@ -342,7 +342,18 @@ def desktop_entry() -> str:
     ]) + "\n"
 
 
-def main(config_path: str | None, install: bool = False, no_browser: bool = False, port: int = 0) -> int:
+def _shutdown_on_stdin_eof(server: http.server.ThreadingHTTPServer) -> None:
+    """Embedded mode: the Evolution plugin holds our stdin open and closes it when Evolution exits."""
+    try:
+        while sys.stdin.buffer.read(4096):
+            pass
+    except (OSError, ValueError):
+        pass
+    server.shutdown()
+
+
+def main(config_path: str | None, install: bool = False, no_browser: bool = False, port: int = 0,
+         embedded: bool = False) -> int:
     if install:
         path = APPS_DIR / "evolution-mcp-admin.desktop"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -351,8 +362,13 @@ def main(config_path: str | None, install: bool = False, no_browser: bool = Fals
         return 0
     app = AdminApp(config_path)
     server, url = serve(app, port)
-    print(f"Adminfönster: {url}\nStäng med Ctrl+C.", flush=True)
-    if not no_browser:
+    if embedded:
+        # The Evolution plugin reads this line and shows the page in its own window.
+        print(f"URL {url}", flush=True)
+        threading.Thread(target=_shutdown_on_stdin_eof, args=(server,), daemon=True).start()
+    else:
+        print(f"Adminfönster: {url}\nStäng med Ctrl+C.", flush=True)
+    if not no_browser and not embedded:
         open_window(url)
     try:
         server.serve_forever()

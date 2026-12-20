@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<e-plugin-list>
+  <e-plugin type="shlib" location="@PLUGINDIR@/liborg-gnome-evolution-mcp.so" id="org.gnome.evolution.plugin.evolutionMcp" name="Mejlassistent (evolution-mcp)">
+    <author name="evolution-mcp"/>
+    <description>AI-assistent som sorterar, prioriterar och skriver utkast i valda mappar. Lägger till menyn Mejlassistent i e-postvyn.</description>
+    <hook class="org.gnome.evolution.ui:1.0">@UI@
+    </hook>
+  </e-plugin>
+</e-plugin-list>

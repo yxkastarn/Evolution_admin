@@ -139,10 +139,19 @@ function set(obj, path, val) { const ks = path.split("."); let o = obj; ks.slice
 function markDirty() { dirty = true; $("#save-msg").textContent = "Osparade ändringar"; $("#save-msg").className = "msg warn"; }
 function list(v) { return (v||"").split(/[,\n]/).map(x => x.trim()).filter(Boolean); }
 
-document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+function showTab(name) {
+  const b = $(`#tabs button[data-tab="${name}"]`); if (!b) return;
   document.querySelectorAll("#tabs button, section").forEach(x => x.classList.remove("active"));
-  b.classList.add("active"); $("#" + b.dataset.tab).classList.add("active");
-});
+  b.classList.add("active"); $("#" + name).classList.add("active");
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+// The Evolution plugin opens the page as #run, #ai, #accounts or #run:start.
+function applyHash() {
+  const [tab, action] = location.hash.slice(1).split(":");
+  if (tab) showTab(tab);
+  if (tab === "run" && action === "start") { history.replaceState(null, "", "#run"); $("#run-start").click(); }
+}
+window.onhashchange = applyHash;
 
 function bindSimple() {
   document.querySelectorAll("[data-path]").forEach(el => {
@@ -280,6 +289,7 @@ async function pollRun() {
 }
 $("#run-start").onclick = async () => {
   if (dirty) { $("#run-status").textContent = "Spara inställningarna först."; $("#run-status").className = "msg warn"; return; }
+  if (!$("#run-account").value) { $("#run-status").textContent = "Lägg till ett konto under fliken Konton först."; $("#run-status").className = "msg warn"; showTab("accounts"); return; }
   const agent = $("#run-agent").value, model = $("#run-model").value.trim();
   if (agent === "local" && !model && !get(C, "agent.local.model")) {
     $("#run-status").textContent = "Välj en modell för lokal LLM under fliken AI (eller skriv en här).";
@@ -314,7 +324,7 @@ async function load() {
   b.hidden = !S.config_errors.length; b.textContent = "Problem i inställningarna: " + S.config_errors.join("\n");
   bindSimple(); renderAccounts(); renderRules(); fillRun(); pollRun();
 }
-load();
+load().then(applyHash);
 setInterval(pollRun, 2000);
 </script>
 </body>

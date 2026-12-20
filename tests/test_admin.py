@@ -90,3 +90,29 @@ def test_http_requires_token_and_local_host(app):
             urllib.request.urlopen(req)
     finally:
         server.shutdown()
+
+
+def test_embedded_mode_prints_url_and_exits_when_stdin_closes(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import evolution_mcp
+
+    env = dict(os.environ, PYTHONPATH=str(Path(evolution_mcp.__file__).parent.parent))
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "evolution_mcp", "--config", str(tmp_path / "c.toml"), "admin", "--embedded"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+    try:
+        line = proc.stdout.readline().strip()
+        assert line.startswith("URL http://127.0.0.1:")
+        url = line[4:]
+        token = url.split("token=")[1]
+        req = urllib.request.Request(url.split("?")[0] + "api/state", headers={"X-Token": token})
+        assert "config_path" in json.load(urllib.request.urlopen(req, timeout=5))
+        proc.stdin.close()
+        assert proc.wait(timeout=10) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()

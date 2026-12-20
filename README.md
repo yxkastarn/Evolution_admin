@@ -187,6 +187,36 @@ It saves to the same `config.toml` and keeps a `.bak` of the previous version. I
 settings that would not load. Under the hood it is a small web app on `127.0.0.1` with a random
 access token, shown as an app window in Chromium-based browsers or as a tab in your default browser.
 
+## Menu inside Evolution (plugin)
+
+`evolution-plugin/` is an Evolution plugin that adds a **Mejlassistent** menu to the mail view
+(in the ☰ menu when Evolution uses a header bar):
+
+* **Kör triage nu:** starts a triage with the default AI and shows the result.
+* **Visa körningar:** shows the latest run.
+* **Välj AI…:** local LLM, Claude, Codex or agy.
+* **Inställningar…:** accounts, folders, priority and rules.
+
+The menu opens the admin window's pages in a window inside Evolution, not in a browser. The plugin
+starts `evolution-mcp admin --embedded` the first time you use the menu; that server stops when
+Evolution exits. It looks for `evolution-mcp` on `PATH`, then in `~/.local/bin`, or where
+`EVOLUTION_MCP_BIN` points.
+
+It needs Evolution installed from your distribution, not the Flatpak, because a Flatpak app can't
+load plugins from outside its sandbox. See [docs/byt-till-inbyggd-evolution.md](docs/byt-till-inbyggd-evolution.md)
+(Swedish) for moving from the Flatpak without losing mail. Build and install on Debian or Ubuntu:
+
+```sh
+sudo apt install evolution-dev libebook1.2-dev libecal2.0-dev meson ninja-build gcc
+meson setup build evolution-plugin
+ninja -C build
+sudo ninja -C build install   # into Evolution's plugin folder, e.g. /usr/lib/evolution/plugins
+```
+
+Restart Evolution. The plugin is listed under Edit → Preferences → Plugins as "Mejlassistent (evolution-mcp)",
+where you can turn it off. It builds against Evolution 3.52 and older (GtkUIManager) and 3.56 or
+newer (EUIManager); meson picks the right one from the installed version.
+
 ## Tray icon
 
 `evolution-mcp tray` puts an icon in the system tray with a menu (in Swedish) to:
