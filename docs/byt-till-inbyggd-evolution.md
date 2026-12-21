@@ -1,23 +1,24 @@
 # Byt från Flatpak-Evolution till Evolution från distributionen
 
 Ett tillägg (plugin) som lägger menyn **Mejlassistent** i Evolution kan bara laddas av en Evolution
-som är installerad med `apt`. Flatpak-versionen körs i en sandlåda och ser inte tillägg som
+som är installerad från distributionen (på Arch Linux med `pacman`). Flatpak-versionen körs i en sandlåda och ser inte tillägg som
 installeras på datorn.
 
 Stegen nedan tar först två säkerhetskopior. Ingenting raderas: Flatpak-datan i
 `~/.var/app/org.gnome.Evolution` ligger kvar tills du själv tar bort den.
 
-## 0. Kontrollera vilken version apt har
+Kommandona gäller Arch Linux. För Debian och Ubuntu finns motsvarande kommandon sist.
+
+## 0. Kontrollera vilken version pacman har
 
 ```sh
-lsb_release -ds
-apt-cache policy evolution evolution-ews | grep -E '^[a-z]|Kandidat|Candidate'
+sudo pacman -Sy
+pacman -Si evolution evolution-ews | grep -E '^(Name|Namn|Version)'
 ```
 
-Flatpak-versionen är 3.62. Har apt en äldre version (till exempel 3.52 i Ubuntu 24.04) fungerar
-tillägget ändå, men att återställa en säkerhetskopia från 3.62 i en äldre version är inte testat.
-Steg 6b (kopiera mapparna) är ett alternativ i så fall, och säkerhetskopiorna finns kvar om något
-går fel.
+Flatpak-versionen är 3.62. Har pacman en äldre version fungerar tillägget ändå, men att återställa
+en säkerhetskopia från 3.62 i en äldre version är inte testat. Steg 6b (kopiera mapparna) är ett
+alternativ i så fall, och säkerhetskopiorna finns kvar om något går fel.
 
 ## 1. Säkerhetskopia med Evolutions eget verktyg
 
@@ -53,11 +54,10 @@ ls ~/.var/app/org.gnome.Evolution   # finns kvar
 
 Använd **inte** `--delete-data`. Utan den flaggan tar Flatpak bort programmet men inte din data.
 
-## 5. Installera Evolution med apt
+## 5. Installera Evolution med pacman
 
 ```sh
-sudo apt update
-sudo apt install evolution evolution-ews
+sudo pacman -Syu evolution evolution-ews
 ```
 
 `evolution-ews` behövs för Microsoft 365-kontot (pocdev.se).
@@ -109,17 +109,34 @@ evolution-mcp check
 
 ## 9. Bygg och installera tillägget
 
+På Arch finns Evolutions utvecklingsfiler redan i paketet `evolution`. Bygg ett paket med
+`makepkg`, så att pacman håller reda på filerna och kan ta bort dem:
+
 ```sh
-sudo apt install evolution-dev libebook1.2-dev libecal2.0-dev meson ninja-build gcc
-cd ~/Evolution_admin
-meson setup build evolution-plugin
-ninja -C build
-sudo ninja -C build install
+sudo pacman -S --needed base-devel meson
+cd ~/Evolution_admin/evolution-plugin/arch
+makepkg -si
 ```
+
+Ta bort tillägget igen med `sudo pacman -R evolution-mcp-plugin`.
 
 Starta om Evolution. Menyn **Mejlassistent** finns i e-postvyn (i ☰-menyn uppe till höger). Den
 har *Kör triage nu*, *Visa körningar*, *Välj AI…* och *Inställningar…*, som öppnas i ett fönster i
 Evolution. Tillägget syns under **Redigera → Inställningar → Insticksmoduler** och kan stängas av där.
+
+## Debian och Ubuntu
+
+* Steg 0: `apt-cache policy evolution evolution-ews`
+* Steg 5: `sudo apt update && sudo apt install evolution evolution-ews`
+* Steg 9:
+
+  ```sh
+  sudo apt install evolution-dev libebook1.2-dev libecal2.0-dev meson ninja-build gcc
+  cd ~/Evolution_admin
+  meson setup build evolution-plugin
+  ninja -C build
+  sudo ninja -C build install
+  ```
 
 ## När allt fungerar
 

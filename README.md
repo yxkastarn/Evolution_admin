@@ -204,7 +204,16 @@ Evolution exits. It looks for `evolution-mcp` on `PATH`, then in `~/.local/bin`,
 
 It needs Evolution installed from your distribution, not the Flatpak, because a Flatpak app can't
 load plugins from outside its sandbox. See [docs/byt-till-inbyggd-evolution.md](docs/byt-till-inbyggd-evolution.md)
-(Swedish) for moving from the Flatpak without losing mail. Build and install on Debian or Ubuntu:
+(Swedish) for moving from the Flatpak without losing mail.
+
+On Arch Linux, build a package so pacman tracks the files (Evolution's headers ship in `evolution`):
+
+```sh
+sudo pacman -S --needed base-devel meson
+cd evolution-plugin/arch && makepkg -si
+```
+
+On Debian or Ubuntu:
 
 ```sh
 sudo apt install evolution-dev libebook1.2-dev libecal2.0-dev meson ninja-build gcc
