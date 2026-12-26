@@ -1,0 +1,1 @@
+option('plugindir', type: 'string', value: '', description: 'Where Evolution looks for plugins (default: from evolution-shell-3.0)')

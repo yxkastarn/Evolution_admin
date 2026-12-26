@@ -1,0 +1,20 @@
+# Builds the Evolution plugin from this checkout: run `makepkg -si` in this folder.
+pkgname=evolution-mcp-plugin
+pkgver=0.3.0
+pkgrel=1
+pkgdesc="Mejlassistent menu in Evolution for evolution-mcp (AI triage, drafts, priorities)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/yxkastarn/Evolution_admin"
+license=('custom')
+depends=('evolution' 'evolution-data-server' 'webkit2gtk-4.1' 'gtk3')
+makedepends=('meson' 'gcc' 'pkgconf')
+
+build() {
+  # $startdir is this folder; the plugin sources are one level up.
+  arch-meson "$startdir/.." build
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+}

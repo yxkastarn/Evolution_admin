@@ -231,6 +231,8 @@ def main(argv: list[str] | None = None) -> None:
                         help="tray/admin: add an app menu entry (tray: also start at login)")
     parser.add_argument("--no-browser", action="store_true", help="admin: only print the address")
     parser.add_argument("--port", type=int, default=0, help="admin: port (default: random)")
+    parser.add_argument("--embedded", action="store_true",
+                        help="admin: for the Evolution plugin; print 'URL <address>' and exit when stdin closes")
     parser.add_argument("--dry-run", action="store_true", help="setup: only print what would be done")
     args = parser.parse_args(argv)
     try:
@@ -251,7 +253,8 @@ def _dispatch(args) -> None:
     if args.command == "admin":
         from .admin import main as admin_main
 
-        sys.exit(admin_main(args.config, install=args.install, no_browser=args.no_browser, port=args.port))
+        sys.exit(admin_main(args.config, install=args.install, no_browser=args.no_browser, port=args.port,
+                              embedded=args.embedded))
     if args.command == "tray":
         from .tray import main as tray_main
 
